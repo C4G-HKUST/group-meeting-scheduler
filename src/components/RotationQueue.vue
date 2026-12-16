@@ -1,5 +1,6 @@
 <script setup>
 defineProps({
+  disabled: Boolean,
   queue: { type: Array, default: () => [] },
   round: { type: Number, default: 1 },
 })
@@ -18,14 +19,14 @@ function tagFor(item) {
     <div class="section-head">
       <div>
         <h2 id="queue-heading">Rotation queue</h2>
-        <p>Fixed order from the repository — untouched. Click anyone to re-point the queue after an unrecorded break.</p>
+        <p>Fixed order from the repository — untouched. <span v-if="!disabled">Click anyone to re-point the queue after an unrecorded break.</span></p>
       </div>
       <span class="mode-chip mono">Round {{ round }} · {{ queue.length }} members</span>
     </div>
 
     <div class="card">
       <div v-if="queue.length" class="queue-grid">
-        <button
+        <button :disabled="disabled"
           v-for="item in queue"
           :key="item.id"
           type="button"
