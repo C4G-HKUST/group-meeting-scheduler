@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import seed from '../../data/schedule.json'
-import { readSchedule, writeSchedule, ensureScheduleSha, getOctokit } from './useGithubApi'
+import { readSchedule, writeSchedule, getSession } from './useGithubApi'
 import { normalizeSchedule } from '../utils/migrate'
 import {
   normalizeIndex,
@@ -53,7 +53,7 @@ function uid() {
 let requestId = 0
 async function load() {
   const id = ++requestId
-  const client = getOctokit()
+  const client = getSession()
   loading.value = true
   loadError.value = saveError.value = ''
   saveStatus.value = 'idle'
@@ -76,12 +76,12 @@ async function load() {
     if (client && !remote.sha) throw new Error('missing revision')
     data.value = normalizeSchedule(remote.data)
     sha.value = remote.sha
-    if (getOctokit() && remote.sha) mode.value = 'live'
+    if (getSession() && remote.sha) mode.value = 'live'
     lastSyncedAt.value = new Date().toISOString()
   } catch (error) {
     if (id !== requestId) return
     if (!data.value) data.value = normalizeSchedule(seed)
-    const reason = error.status === 401 ? 'GitHub rejected the app token (401). Ask the admin to renew it.'
+    const reason = error.github ? 'GitHub HTTP ' + error.github + '. Contact the administrator.' : error.status === 401 ? 'Session expired. Sign out and sign in again.'
       : error.status === 403 ? 'GitHub denied access (403). Check permissions or rate limits.'
       : error.status ? 'GitHub returned HTTP ' + error.status + '.'
       : error.message === 'timeout' ? 'GitHub timed out.'
@@ -93,7 +93,7 @@ async function load() {
   }
 }
 
-/** Persist one action. Live mode retries SHA conflicts; preview mode is read-only. */
+/** Persist one action. Conflicts require a fresh read; preview mode is read-only. */
 async function persist(message) {
   saveError.value = ''
   if (mode.value !== 'live' || saving.value) return false
@@ -101,26 +101,13 @@ async function persist(message) {
   saving.value = true
   saveStatus.value = 'saving'
   try {
-    let currentSha = sha.value || (await ensureScheduleSha())
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const newSha = await writeSchedule(clone(data.value), currentSha, message)
-        sha.value = newSha
-        saveStatus.value = 'saved'
-        lastSyncedAt.value = new Date().toISOString()
-        return true
-      } catch (e) {
-        if (e.status === 409 && attempt < 2) {
-          currentSha = await ensureScheduleSha()
-          continue
-        }
-        throw e
-      }
-    }
-    return false
+    sha.value = await writeSchedule(clone(data.value), sha.value)
+    saveStatus.value = 'saved'
+    lastSyncedAt.value = new Date().toISOString()
+    return true
   } catch (e) {
     saveStatus.value = 'failed'
-    saveError.value = 'Could not write to GitHub. The change is kept in this browser — use Retry sync.'
+    saveError.value = e.status === 409 ? 'Another update was saved. Reload in Manage before reapplying this change.' : e.message + ' Change not synced. Retry or sign in again.'
     writeLocal(data.value)
     return false
   } finally {

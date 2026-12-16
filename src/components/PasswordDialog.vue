@@ -1,5 +1,7 @@
 <script setup>
 import { ref } from 'vue'
+import { useAuth } from '../composables/useAuth'
+const { authError } = useAuth()
 
 const props = defineProps({
   show: Boolean,
@@ -20,11 +22,12 @@ async function handleSubmit() {
       emit('login', password.value, resolve)
     })
     if (!success) {
-      error.value = 'Invalid password. Please try again.'
+      error.value = authError.value || 'Login failed.'
     }
   } catch (e) {
     error.value = 'Authentication failed. Please try again.'
   } finally {
+    password.value = ''
     loading.value = false
   }
 }
