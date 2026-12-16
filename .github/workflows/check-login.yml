@@ -1,0 +1,24 @@
+name: Check scheduler login endpoint
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/check-login.yml']
+permissions: {}
+jobs:
+  connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check HTTPS, CORS and rejection of an invalid password
+        run: |
+          url=https://meeting-scheduler.c4g-hkust.workers.dev/login
+          origin=https://c4g-hkust.github.io
+          pre=$(curl -sS --max-time 20 -D headers -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$url")
+          echo "Preflight HTTP $pre" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -i '^access-control-' headers | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$pre" = 204
+          grep -Fiq "access-control-allow-origin: $origin" headers
+          code=$(curl -sS --max-time 20 -D login -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H 'Content-Type: application/json' --data '{"password":"invalid-session-check-2026"}' "$url")
+          echo "Invalid login HTTP $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -Fiq "access-control-allow-origin: $origin" login
+          test "$code" = 401
