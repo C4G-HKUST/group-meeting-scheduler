@@ -85,6 +85,9 @@ function iconClass(type) {
   if (type === 'resume' || type === 'completed') return 'success'
   return ''
 }
+function shortName(path) {
+  return fileName(path).replace(/_[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}(?=\.)/i,'')
+}
 function fileName(path) {
   return String(path).split('/').pop()
 }
@@ -124,7 +127,7 @@ function fileName(path) {
 
       <div class="card archive">
         <div class="archive-head">
-          <h3>Presentations</h3>
+          <h3><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18M5 4v12h14V4M12 16v4m-4 1 4-2 4 2M9 12l3-3 2 2 2-2"/></svg>Presentations</h3>
           <button v-if="mode==='live'" class="btn btn-primary btn-sm" :disabled="saving || !!saveError" @click="startTalk">+ Add talk</button>
         </div>
         <div class="switcher">
@@ -155,15 +158,17 @@ function fileName(path) {
               <span>{{ formatDateDisplay(item.presentedAt) }}</span>
             </div>
             <p v-if="talkNote(item)" class="talk-note">{{ talkNote(item) }}</p>
-            <div v-for="file in item.files" :key="file" class="attachment-row">
+            <div v-for="(file, number) in item.files" :key="file" class="attachment-row">
               <a :href="getDownloadUrl(file)" target="_blank" rel="noopener noreferrer" :title="fileName(file)">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v4h16v-4"/></svg>
-                <span>{{ fileName(file) }}</span>
+                <span>{{ item.files.length > 1 ? (number + 1) + ' · ' : '' }}{{ shortName(file) }}</span>
               </a>
               <button v-if="mode === 'live'" class="remove-file" :disabled="saving || !!saveError" :aria-label="'Delete ' + fileName(file)" @click="askDelete(item,file)">Delete</button>
             </div>
-            <button v-if="mode==='live'" class="btn btn-outline btn-sm" style="margin:10px 8px 0 0" :disabled="saving || !!saveError" @click="draft={...item,note:talkNote(item)}">Edit talk</button>
-            <button v-if="mode === 'live'" class="btn btn-outline btn-sm" style="margin-top:10px" :disabled="saving || !!saveError" @click="selectedTalk = item">Add slides</button>
+            <div v-if="mode==='live'" class="talk-actions">
+            <button class="btn btn-outline btn-sm" :disabled="saving || !!saveError" @click="draft={...item,note:talkNote(item)}">Edit talk</button>
+            <button class="btn btn-outline btn-sm" :disabled="saving || !!saveError" @click="selectedTalk = item">Add slides</button>
+            </div>
           </li>
         </ul>
         <p v-else class="empty">No talks recorded for {{ monthLabel(month) }}.</p>
@@ -193,17 +198,48 @@ function fileName(path) {
 </template>
 
 <style scoped>
-.archive{order:-1;align-self:start}
-.archive-head,.month-nav,.month-caption,.index-item{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.archive-head h3{font-size:20px;font-weight:750;letter-spacing:-.02em}
+.card.archive{order:-1;align-self:start;padding:24px;min-width:0;box-sizing:border-box}
+.archive-head,.month-nav,.month-caption,.index-item{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.archive-head{flex-wrap:wrap;margin-bottom:20px}
+.archive-head h3{display:flex;align-items:center;gap:9px;margin:0;font-size:21px;font-weight:750;line-height:1.35;letter-spacing:-.035em;color:#132f30}
+.archive-head svg{color:#08766b;flex:none}
+.archive .btn{border-radius:10px;padding:9px 14px;min-height:37px;white-space:nowrap}
 .archive button,.archive select{cursor:pointer}
-.switcher{display:flex;background:#edf3f2;padding:4px;border-radius:12px;margin:15px 0}
-.switcher button{flex:1;padding:8px 2px;font-size:14px;color:#495c5a;border-radius:9px;font-weight:600}
+.archive :is(button,select,a):focus-visible{outline:3px solid #85cbbd;outline-offset:2px}
+.switcher{display:flex;gap:4px;background:#eef3f3;padding:4px;border-radius:12px;margin-bottom:20px}
+.switcher button{flex:1;padding:9px 2px;font-size:14px;color:#526267;border-radius:9px;font-weight:600}
 .switcher button[aria-pressed=true]{background:white;color:#116557;box-shadow:0 1px 4px #17373520}
 .month-nav button{width:38px;height:38px;line-height:1;border-radius:10px;border:1px solid #d9e3e1;font-size:24px;color:#155f53}
-.month-nav select{background:transparent;font-size:17px;font-weight:700;max-width:65%;color:#113c38;text-align:center}
-.month-caption{font-size:13px;color:#5a6b70;margin:10px 0}
-.month-caption button{font-weight:650;color:#12685e}
+.month-nav select{background:transparent;font-size:17px;letter-spacing:-.02em;font-weight:680;max-width:65%;color:#173937;text-align:center}
+.month-caption{font-size:13px;font-weight:550;color:#5a6b70;margin:16px 0 12px}
+.month-caption::after{content:'';height:1px;flex:1;background:#e1e9e8}
+.month-caption button{order:1;font-weight:650;color:#12685e}
+.archive .pres-list{padding:0;margin:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.archive .pres-list>li{box-sizing:border-box;padding:19px;margin:0;border:1px solid #dae7e4;border-radius:14px;background:linear-gradient(135deg,#f5fbf9,#fff 78%);scroll-margin:90px}
+.archive .talk-topic{font-size:clamp(20px,1.8vw,24px);line-height:1.3;letter-spacing:-.035em;margin:0 0 9px;text-wrap:pretty}
+.archive .talk-meta{gap:5px 10px;align-items:center;margin:0 0 4px}
+.talk-meta span::before{content:'·';margin-right:10px;color:#72918c}
+.archive .attachment-row{margin:14px 0 0;padding:8px 12px;min-height:44px;background:#eaf4f1;border-radius:10px}
+.archive .attachment-row a{min-height:28px}
+.talk-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+.archive .talk-actions button{background:white;border:1px solid #d1dfdd;font-size:13px;color:#31514e}
+.archive .talk-actions button:hover{background:#e5f4f0}
+.archive .input{margin-bottom:8px;width:100%}
+.archive .index-item{padding:17px 10px;gap:18px}
+.archive .index-item strong{font-size:17px;line-height:1.35;letter-spacing:-.02em}
+.archive .index-item small{font-size:13px;margin-top:6px}
+.archive .empty{padding:28px 12px;text-align:center;background:#f6f9f9;border-radius:12px}
+@media(max-width:600px){
+  .card.archive{padding:16px}
+  .archive-head{margin-bottom:16px}
+  .archive-head h3{font-size:18px;gap:6px}
+  .archive .btn{padding:9px 11px;min-height:40px}
+  .archive .pres-list>li{padding:15px}
+  .archive .talk-actions button{flex:1}
+  .archive .attachment-row{padding:7px 9px;gap:5px}
+  .switcher button{min-height:40px}
+}
+@media(max-width:380px){.archive-head svg{display:none}.card.archive{padding:14px}.archive-head{gap:6px}}
 .index-item{text-align:left;width:100%;padding:13px 5px;border-bottom:1px solid #e1eae8;color:#113c38;overflow-wrap:anywhere}
 .index-item strong,.index-item small{display:block}
 .index-item small{color:#556b6b;margin-top:4px}
