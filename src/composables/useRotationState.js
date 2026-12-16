@@ -50,7 +50,10 @@ function uid() {
 }
 
 /** Always read the shared schedule. A bundled fallback is read-only. */
+let requestId = 0
 async function load() {
+  const id = ++requestId
+  const client = getOctokit()
   loading.value = true
   loadError.value = saveError.value = ''
   saveStatus.value = 'idle'
@@ -60,21 +63,33 @@ async function load() {
   let timer
   try {
     const remote = await Promise.race([
-      readSchedule(),
+      readSchedule().catch(async error => {
+        if (error.status && error.status < 500) throw error
+        await new Promise(resolve => setTimeout(resolve, 800))
+        if (id === requestId) return readSchedule()
+      }),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('timeout')), 10000)
+        timer = setTimeout(() => reject(new Error('timeout')), 20000)
       }),
     ])
+    if (id !== requestId) return
+    if (client && !remote.sha) throw new Error('missing revision')
     data.value = normalizeSchedule(remote.data)
     sha.value = remote.sha
     if (getOctokit() && remote.sha) mode.value = 'live'
     lastSyncedAt.value = new Date().toISOString()
-  } catch {
-    data.value = normalizeSchedule(seed)
-    loadError.value = 'GitHub unavailable. Showing a potentially outdated, read-only snapshot. Retry in Manage.'
+  } catch (error) {
+    if (id !== requestId) return
+    if (!data.value) data.value = normalizeSchedule(seed)
+    const reason = error.status === 401 ? 'GitHub rejected the app token (401). Ask the admin to renew it.'
+      : error.status === 403 ? 'GitHub denied access (403). Check permissions or rate limits.'
+      : error.status ? 'GitHub returned HTTP ' + error.status + '.'
+      : error.message === 'timeout' ? 'GitHub timed out.'
+      : error instanceof SyntaxError ? 'Invalid schedule JSON.' : 'Could not load the GitHub schedule.'
+    loadError.value = (client ? 'Signed in. ' : '') + reason + ' Read only until reconnected. Data may be outdated.'
   } finally {
     clearTimeout(timer)
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 
