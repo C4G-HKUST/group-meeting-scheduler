@@ -117,12 +117,12 @@
   ],
   "state": {
     "status": "active",
-    "currentIndex": 16,
+    "currentIndex": 0,
     "round": 1,
     "pausedAt": null,
     "pauseReason": "",
-    "updatedAt": "2026-12-02T00:00:00.000Z",
-    "updatedBy": "manual-calibration"
+    "updatedAt": "2026-12-16T08:53:41.811Z",
+    "updatedBy": "group-admin"
   },
   "history": [
     {
@@ -146,6 +146,15 @@
       "index": 16,
       "round": 1,
       "note": "Pointer set to Bo Yang for the next meeting. Tianlin Pan added directly after Bo Yang. Sessions between the last recorded talk and now were not tracked in the repository."
+    },
+    {
+      "id": "evt-1797411221811-8ew5x",
+      "at": "2026-12-16T08:53:41.811Z",
+      "type": "calibrate",
+      "memberId": "yatian_wang",
+      "index": 0,
+      "round": 1,
+      "note": "Pointer set to Yatian Wang."
     }
   ],
   "presentations": [
