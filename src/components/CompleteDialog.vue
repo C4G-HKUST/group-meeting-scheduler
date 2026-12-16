@@ -4,6 +4,8 @@ import { uploadFile } from '../composables/useGithubApi'
 import { formatDate } from '../utils/dateUtils'
 
 const props = defineProps({
+  draft: {type:Object,default:null},
+  members: {type:Array,default:()=>[]},
   attachDate: { type: String, default: '' },
   show: { type: Boolean, default: false },
   currentName: { type: String, default: '' },
@@ -12,8 +14,11 @@ const props = defineProps({
 })
 const emit = defineEmits(['confirm', 'close'])
 
-const title = ref('')
-const note = ref('')
+const title = ref(props.draft?.title || '')
+const note = ref(props.draft?.note || '')
+const speaker = ref(props.draft?.presenterId || '')
+const talkDate = ref(props.draft?.presentedAt || '')
+const heading = props.draft?.id ? 'Edit talk' : 'Add talk'
 const file = ref(null)
 const error = ref('')
 const uploading = ref(false)
@@ -56,8 +61,8 @@ function onSelect(event) {
 async function uploadSlides() {
   const picked = file.value
   const ext = picked.name.split('.').pop().toLowerCase()
-  const name = props.currentName.replace(/[^a-z0-9_-]+/gi, '-').slice(0,60).toLowerCase() || 'speaker'
-  const date = props.attachDate || formatDate(new Date())
+  const name = (props.members.find(m=>m.id===speaker.value)?.name || props.currentName).replace(/[^a-z0-9_-]+/gi, '-').slice(0,60).toLowerCase() || 'speaker'
+  const date = talkDate.value || props.attachDate || formatDate(new Date())
   const filename = date + '_' + name + '_' + crypto.randomUUID() + '.' + ext
   phase.value = 'Checking file…'
   const bytes = new Uint8Array(await picked.slice(0,8).arrayBuffer())
@@ -90,7 +95,7 @@ async function submit() {
     }
     uploading.value = false
   }
-  emit('confirm', { title: title.value, note: note.value, files })
+  emit('confirm', { id:props.draft?.id, presenterId:speaker.value, presentedAt:talkDate.value, title: title.value, note: note.value, files })
 }
 
 function close() {
@@ -100,29 +105,41 @@ function close() {
 
 <template>
   <div v-if="show" class="overlay" @click.self="close" @keydown.esc="close">
-    <div class="dialog" role="dialog" aria-modal="true" :aria-label="attachDate ? 'Add slides' : 'Finish this presentation'" style="max-height:90vh;overflow:auto">
+    <div class="dialog" role="dialog" aria-modal="true" :aria-label="draft ? heading : attachDate ? 'Add slides' : 'Finish this presentation'" style="max-height:90vh;overflow:auto">
       <div class="dialog-head">
-        <h2>{{ attachDate ? 'Add slides' : 'Finish & advance' }}</h2>
+        <h2>{{ draft ? heading : attachDate ? 'Add slides' : 'Finish & advance' }}</h2>
         <button class="icon-btn" type="button" aria-label="Close" @click="close">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
       </div>
-      <p v-if="attachDate" class="dialog-desc">{{ currentName }} · {{ attachDate }}<br>Existing files stay available. The queue will not advance.</p>
+      <p v-if="draft" class="dialog-desc">This saves a presentation without changing the rotation. Existing slides are kept.</p>
+      <p v-else-if="attachDate" class="dialog-desc">{{ currentName }} · {{ attachDate }}<br>Existing files stay available. The queue will not advance.</p>
       <p v-else class="dialog-desc">
         Record <strong>{{ currentName }}</strong>'s talk and move the queue to the next person. All fields are optional.
       </p>
 
       <form @submit.prevent="submit">
+        <div v-if="draft" class="talk-fields">
+          <label class="field-label">Presenter
+            <select v-model="speaker" required class="input" :disabled="busy || uploading">
+              <option disabled value="">Choose presenter</option>
+              <option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option>
+            </select>
+          </label>
+          <label class="field-label">Talk date
+            <input v-model="talkDate" type="date" class="input" required min="1900-01-01" max="9999-12-31" :disabled="busy || uploading" />
+          </label>
+        </div>
         <div v-if="!attachDate" class="field-group">
           <label class="field-label" for="talk-title">Talk title (optional)</label>
-          <input id="talk-title" v-model="title" class="input" type="text" placeholder="Paper or talk title" autocomplete="off" />
+          <input id="talk-title" v-model="title" :disabled="busy || uploading" class="input" type="text" placeholder="Paper or talk title" autocomplete="off" />
         </div>
 
         <div v-if="!attachDate" class="field-group">
           <label class="field-label" for="talk-note">Note (optional)</label>
-          <input id="talk-note" v-model="note" class="input" type="text" placeholder="Anything worth recording in the log" autocomplete="off" />
+          <input id="talk-note" v-model="note" :disabled="busy || uploading" class="input" type="text" placeholder="Anything worth recording in the log" autocomplete="off" />
         </div>
 
         <div v-if="isLive" class="field-group">
@@ -149,7 +166,7 @@ function close() {
         <div class="dialog-actions">
           <button class="btn btn-outline" type="button" :disabled="busy || uploading" @click="close">Cancel</button>
           <button class="btn btn-primary" type="submit" :disabled="busy || uploading || !isLive || (!file && (!!attachDate || !!error))">
-            {{ uploading ? phase : busy ? 'Saving…' : attachDate ? 'Add slides' : 'Finish & advance' }}
+            {{ uploading ? phase : busy ? 'Saving…' : draft ? (draft.id ? 'Save changes' : 'Add talk') : attachDate ? 'Add slides' : 'Finish & advance' }}
           </button>
         </div>
       </form>
@@ -158,6 +175,10 @@ function close() {
 </template>
 
 <style scoped>
+.talk-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px;margin-bottom:14px}
+.talk-fields label{min-width:0;display:grid;gap:6px}
+.talk-fields .input{width:100%;min-width:0;box-sizing:border-box;text-transform:none;letter-spacing:normal}
+
 .slide-drop { position:relative; display:flex; align-items:center; gap:12px; padding:20px 16px; border:2px dashed #79aaa4; border-radius:14px; background:#f1faf8; color:#12685e; transition:background .15s,border-color .15s }
 .slide-drop:hover,.slide-drop.dragging,.slide-drop:focus-within { background:#def5ef; border-color:#137669 }
 .slide-drop:focus-within { outline:3px solid #98d8cb; outline-offset:2px }
