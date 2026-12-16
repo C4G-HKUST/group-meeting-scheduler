@@ -2,7 +2,7 @@ const REPO_OWNER = 'C4G-HKUST'
 const REPO_NAME = 'lab-meeting-scheduler'
 const BRANCH = 'main'
 const SLIDES_DIR = 'slides'
-const base = 'https://meeting-scheduler.c4g-hkust.workers.dev'
+const base = 'https://c4g-meeting-api.pages.dev'
 let session = ''
 export const getSession = () => session
 export function setSession(value) { session = value }
