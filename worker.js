@@ -60,7 +60,7 @@ export default {
       const exp = token.match(/^Bearer (\d{13})\./)?.[1]
       if (!exp || Number(exp)<=Date.now() || token !== 'Bearer '+exp+'.'+await sign(exp)) return reply(401)
       const github = (file,body) => fetch(base+file+(body?'':'?ref=main'), {
-        method:body?'PUT':'GET', redirect:'error',
+        method:body?'PUT':'GET', redirect:'manual',
         headers:{Authorization:'Bearer '+env.GH_TOKEN,'User-Agent':'C4G-Scheduler','Content-Type':'application/json','Cache-Control':'no-cache'},
         body:body?JSON.stringify({...body,branch:'main'}):undefined
       })
