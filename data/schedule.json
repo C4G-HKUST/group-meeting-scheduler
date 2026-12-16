@@ -117,11 +117,11 @@
   ],
   "state": {
     "status": "active",
-    "currentIndex": 17,
-    "round": 1,
+    "currentIndex": 0,
+    "round": 2,
     "pausedAt": null,
     "pauseReason": "",
-    "updatedAt": "2026-12-16T09:13:01.004Z",
+    "updatedAt": "2026-12-16T09:31:29.557Z",
     "updatedBy": "group-admin"
   },
   "history": [
@@ -164,6 +164,19 @@
       "index": 17,
       "round": 1,
       "note": "Pointer set to Tianlin Pan."
+    },
+    {
+      "id": "evt-1797413489557-fb1sp",
+      "at": "2026-12-16T09:31:29.557Z",
+      "type": "completed",
+      "memberId": "tianlin_pan",
+      "index": 17,
+      "round": 1,
+      "note": "",
+      "title": "AnyFlow 1.0 & 2.0",
+      "files": [
+        "slides/2026-12-16_tianlin-pan_470f2b89-fedc-4e91-994c-2d5d8aaa493e.pdf"
+      ]
     }
   ],
   "presentations": [
@@ -174,6 +187,15 @@
       "title": "",
       "files": [
         "slides/2026-05-27_yatian-wang.pdf"
+      ]
+    },
+    {
+      "id": "evt-1797413489557-fb1sp",
+      "presenterId": "tianlin_pan",
+      "presentedAt": "2026-12-16",
+      "title": "AnyFlow 1.0 & 2.0",
+      "files": [
+        "slides/2026-12-16_tianlin-pan_470f2b89-fedc-4e91-994c-2d5d8aaa493e.pdf"
       ]
     }
   ]
