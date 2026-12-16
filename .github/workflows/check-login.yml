@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Check HTTPS, CORS and rejection of an invalid password
         run: |
-          url=https://meeting-scheduler.c4g-hkust.workers.dev/login
+          url=https://c4g-meeting-api.pages.dev/login
           origin=https://c4g-hkust.github.io
           pre=$(curl -sS --max-time 20 -D headers -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$url")
           echo "Preflight HTTP $pre" | tee -a "$GITHUB_STEP_SUMMARY"
