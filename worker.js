@@ -1,5 +1,14 @@
 // Cloudflare module Worker. Configure GH_TOKEN, GROUP_PASSWORD and SESSION_KEY as secrets.
-// Bind LOGIN_LIMIT as a Workers rate limiter (5 requests per IP per minute).
+// Prefer a managed LOGIN_LIMIT binding. Otherwise throttle per isolate.
+const attempts = new Map()
+function allow(ip) {
+  const minute = Math.floor(Date.now()/60000)
+  if (attempts.get(ip)?.minute !== minute) {
+    if (attempts.size >= 2048) attempts.delete(attempts.keys().next().value)
+    attempts.set(ip,{minute,count:0})
+  }
+  return ++attempts.get(ip).count <= 5
+}
 const origin = 'https://c4g-hkust.github.io'
 const base = 'https://api.github.com/repos/C4G-HKUST/lab-meeting-scheduler/contents/'
 const schedule = 'data/schedule.json'
@@ -31,14 +40,14 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null,{status:204,headers})
     const path = new URL(req.url).pathname
     if (req.method !== 'POST' || !['/login','/read','/save','/slides'].includes(path)) return reply(404)
-    if (!env.GH_TOKEN || !env.GROUP_PASSWORD || !env.SESSION_KEY || !env.LOGIN_LIMIT) return reply(503)
+    if (!env.GH_TOKEN || !env.GROUP_PASSWORD || !env.SESSION_KEY) return reply(503)
     try {
       const size = Number(req.headers.get('Content-Length'))
       if (size > (path === '/slides' ? 35000000 : path === '/save' ? 950000 : 4096)) return reply(413)
       const sign = async exp => btoa(String.fromCharCode(...await mac(env.SESSION_KEY,'session:'+exp)))
       if (path === '/login') {
-        const limit = await env.LOGIN_LIMIT.limit({key:req.headers.get('CF-Connecting-IP') || 'unknown'})
-        if (!limit.success) return reply(429)
+        const key = req.headers.get('CF-Connecting-IP') || 'unknown'
+        if (!(env.LOGIN_LIMIT ? (await env.LOGIN_LIMIT.limit({key})).success : allow(key))) return reply(429)
         const {password} = await req.json()
         if (typeof password !== 'string' || password.length > 512) return reply(400)
         const a = await mac(env.SESSION_KEY,'password:'+password)
