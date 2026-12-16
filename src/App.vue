@@ -14,8 +14,8 @@ import { useAuth } from './composables/useAuth'
 const {
   title, members, queue, activity, presentations, state,
   currentName, nextName, currentIndex, total, round, isPaused, canUndo,
-  loading, loadError, saving, saveStatus, saveError, mode, lastSyncedAt, hasPreviewChanges,
-  load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync, publishPreview,
+  loading, loadError, saving, saveStatus, saveError, mode, lastSyncedAt,
+  load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync,
   complete, skip, pause, resume, setCurrent, appendMember, undo,
 } = useRotationState()
 
@@ -99,37 +99,30 @@ async function onConfirm(note) {
   const kind = activeDialog.value
   activeDialog.value = ''
   if (kind === 'skip') {
-    await skip(note)
-    flash('Turn skipped. The queue moved on by one.')
+    if (await skip(note)) flash('Turn skipped. The queue moved on by one.')
   } else if (kind === 'pause') {
-    await pause(note)
-    flash('Meetings paused. The queue is frozen.')
+    if (await pause(note)) flash('Meetings paused. The queue is frozen.')
   } else if (kind === 'calibrate' && calibrateTarget.value) {
-    await setCurrent(calibrateTarget.value.index)
-    flash(`Current presenter set to ${calibrateTarget.value.name}.`)
+    if (await setCurrent(calibrateTarget.value.index)) flash(`Current presenter set to ${calibrateTarget.value.name}.`)
     calibrateTarget.value = null
   }
 }
 
 async function onComplete({ title, note, files }) {
   activeDialog.value = ''
-  await complete({ title, note, files })
-  flash('Presentation recorded. The queue advanced by one.')
+  if (await complete({ title, note, files })) flash('Presentation recorded. The queue advanced by one.')
 }
 
 async function onResume() {
-  await resume()
-  flash(`Meetings resumed — ${currentName.value} is still up.`)
+  if (await resume()) flash(`Meetings resumed — ${currentName.value} is still up.`)
 }
 
 async function onUndo() {
-  await undo()
-  flash('Last action undone.')
+  if (await undo()) flash('Last action undone.')
 }
 
 async function onAddMember(name) {
-  await appendMember(name)
-  flash(`${name} appended to the end of the queue.`)
+  if (await appendMember(name)) flash(`${name} appended to the end of the queue.`)
 }
 
 async function onLogin(password, callback) {
@@ -138,6 +131,7 @@ async function onLogin(password, callback) {
   if (ok) {
     activeDialog.value = ''
     await enterLiveMode()
+    if (!isLive.value) return logout()
     flash('Signed in. Now showing the latest repository state.')
   }
 }
@@ -150,18 +144,14 @@ async function onLogout() {
 
 async function onReload() {
   await reloadFromRepo()
-  flash('Reloaded from the repository.')
+  if (!loadError.value) flash('Reloaded from the repository.')
 }
 
 async function onRetry() {
-  await retrySync()
-  flash('Sync retried.')
+  if (await retrySync()) flash('Sync retried.')
 }
 
-async function onPublishPreview() {
-  const ok = await publishPreview()
-  flash(ok ? 'Preview state published to the repository.' : 'Could not publish the preview state.')
-}
+
 </script>
 
 <template>
@@ -214,16 +204,12 @@ async function onPublishPreview() {
             </span>
           </div>
           <div v-if="loadError" class="notice" role="status">{{ loadError }}</div>
-          <div v-if="hasPreviewChanges" class="notice">
-            <span><strong>Preview changes are kept aside.</strong> Signing in loaded the repository state; your local preview was not uploaded.</span>
-            <span class="notice-actions">
-              <button class="btn btn-outline btn-sm" :disabled="saving" @click="onPublishPreview">Publish preview state</button>
-            </span>
+          <div v-if="saving || saveStatus === 'saved'" class="notice" role="status">
+            {{ saving ? 'Syncing to GitHub…' : 'Synced to GitHub' }}
           </div>
           <div v-if="!isLive" class="notice notice-warn">
             <span>
-              <strong>Preview mode.</strong> You can try every action here — changes are saved only in this browser.
-              Use the <strong>Sign in</strong> button above to write changes to the repository.
+              <strong>Read only.</strong> Sign in to edit the rotation.
             </span>
           </div>
         </div>
@@ -240,14 +226,14 @@ async function onPublishPreview() {
               :pause-reason="state.pauseReason"
               :paused-at="state.pausedAt"
               :can-undo="canUndo"
-              :saving="saving"
+              :saving="saving || !isLive"
               @complete="openDialog('complete')"
               @skip="openDialog('skip')"
               @pause="openDialog('pause')"
               @resume="onResume"
               @undo="onUndo"
             />
-            <RotationQueue :queue="queue" :round="round" @select="onQueueSelect" />
+            <RotationQueue :disabled="!isLive || saving" :queue="queue" :round="round" @select="onQueueSelect" />
           </template>
 
           <ActivityPanel
@@ -266,11 +252,9 @@ async function onPublishPreview() {
             :save-status="saveStatus"
             :save-error="saveError"
             :last-synced-at="lastSyncedAt"
-            :has-preview-changes="hasPreviewChanges"
             @add-member="onAddMember"
             @reload="onReload"
             @retry="onRetry"
-            @publish-preview="onPublishPreview"
             @login="openDialog('login')"
           />
         </div>
