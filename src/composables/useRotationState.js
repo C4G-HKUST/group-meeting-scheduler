@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import seed from '../../data/schedule.json'
-import { readSchedule, writeSchedule, getSession } from './useGithubApi'
+import { request, readSchedule, writeSchedule, getSession } from './useGithubApi'
 import { normalizeSchedule } from '../utils/migrate'
 import {
   normalizeIndex,
@@ -136,6 +136,24 @@ function stepForward(d) {
 }
 
 /** Finish this presentation (optionally with title + slides) and move to the next person. */
+async function removeSlide(id, file) {
+  if (saving.value || mode.value !== 'live' || saveError.value || !sha.value) throw new Error('Reload the schedule before editing.')
+  saving.value = true
+  saveStatus.value = 'saving'
+  try {
+    const result = await request('/save', {action:'removeSlide', id, file, sha:sha.value})
+    if (!result.data || !result.sha) throw new Error('Reload to check the attachment.')
+    data.value = normalizeSchedule(result.data)
+    sha.value = result.sha
+    lastSnapshot.value = null
+    saveStatus.value = 'saved'
+    lastSyncedAt.value = new Date().toISOString()
+  } catch (e) {
+    saveStatus.value = 'idle'
+    throw e
+  } finally { saving.value = false }
+}
+
 function attachSlides(id, paths) {
   if (!paths.length || !data.value?.presentations.some(p => p.id === id)) return false
   return mutate(d => {
@@ -320,6 +338,6 @@ export function useRotationState() {
     // lifecycle
     load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync,
     // actions
-    attachSlides, complete, skip, pause, resume, setCurrent, appendMember, undo,
+    removeSlide, attachSlides, complete, skip, pause, resume, setCurrent, appendMember, undo,
   }
 }
