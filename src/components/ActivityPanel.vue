@@ -2,7 +2,7 @@
 import { ref, computed, nextTick } from 'vue'
 import CompleteDialog from './CompleteDialog.vue'
 import { useRotationState } from '../composables/useRotationState'
-const { saveTalk, history, mode, saving, saveError, removeSlide, attachSlides } = useRotationState()
+const { saveTalk, data, mode, saving, saveError, removeSlide, attachSlides } = useRotationState()
 const pending = ref(null)
 const problem = ref('')
 function askDelete(item,file) {
@@ -53,7 +53,7 @@ function shiftMonth(n) {
   if (d.getFullYear() >= 1900 && d.getFullYear() <= 9999) month.value = formatDate(d).slice(0,7)
 }
 function talkNote(p) {
-  const legacy = history.value.find(e=>e.id===p.id && e.type==='completed')?.note || ''
+  const legacy = data.value.history.find(e=>e.id===p.id && e.type==='completed')?.note || ''
   return p.note ?? (legacy.startsWith('Migrated from the v1 schedule') ? '' : legacy)
 }
 async function goToTalk(p) {
