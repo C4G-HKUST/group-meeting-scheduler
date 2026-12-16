@@ -117,11 +117,11 @@
   ],
   "state": {
     "status": "active",
-    "currentIndex": 0,
+    "currentIndex": 17,
     "round": 1,
     "pausedAt": null,
     "pauseReason": "",
-    "updatedAt": "2026-12-16T08:53:41.811Z",
+    "updatedAt": "2026-12-16T09:13:01.004Z",
     "updatedBy": "group-admin"
   },
   "history": [
@@ -155,6 +155,15 @@
       "index": 0,
       "round": 1,
       "note": "Pointer set to Yatian Wang."
+    },
+    {
+      "id": "evt-1797412381004-1b3oo",
+      "at": "2026-12-16T09:13:01.004Z",
+      "type": "calibrate",
+      "memberId": "tianlin_pan",
+      "index": 17,
+      "round": 1,
+      "note": "Pointer set to Tianlin Pan."
     }
   ],
   "presentations": [
