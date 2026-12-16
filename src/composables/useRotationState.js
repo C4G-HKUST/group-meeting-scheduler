@@ -136,21 +136,29 @@ function stepForward(d) {
 }
 
 /** Finish this presentation (optionally with title + slides) and move to the next person. */
+function attachSlides(id, paths) {
+  if (!paths.length || !data.value?.presentations.some(p => p.id === id)) return false
+  return mutate(d => {
+    const talk = d.presentations.find(p => p.id === id)
+    talk.files = [...new Set([...(talk.files || []), ...paths])]
+    const event = d.history.find(h => h.id === id && h.type === 'completed')
+    if (event) event.files = [...talk.files]
+  }, 'Attach slides without advancing rotation')
+}
+
 function complete({ title = '', files = [], note = '' } = {}) {
   if (isPaused.value) return Promise.resolve(false)
   return mutate((d) => {
     const index = currentPosition(d)
     const memberId = memberIdAt(d.rotation, index)
     const id = uid()
-    if (title.trim() || files.length) {
-      d.presentations.push({
+    d.presentations.push({
         id,
         presenterId: memberId,
         presentedAt: formatDate(new Date()),
         title: title.trim(),
         files,
       })
-    }
     d.history.push({
       id,
       at: new Date().toISOString(),
@@ -312,6 +320,6 @@ export function useRotationState() {
     // lifecycle
     load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync,
     // actions
-    complete, skip, pause, resume, setCurrent, appendMember, undo,
+    attachSlides, complete, skip, pause, resume, setCurrent, appendMember, undo,
   }
 }
