@@ -1,4 +1,14 @@
 <script setup>
+import { ref } from 'vue'
+import CompleteDialog from './CompleteDialog.vue'
+import { useRotationState } from '../composables/useRotationState'
+const { mode, saving, saveError, attachSlides } = useRotationState()
+const selectedTalk = ref(null)
+async function saveSlides({ files }) {
+  const id = selectedTalk.value.id
+  selectedTalk.value = null
+  await attachSlides(id, files)
+}
 import { getDownloadUrl } from '../composables/useGithubApi'
 import { memberName, activityLabel } from '../utils/rotation'
 import { formatDateDisplay, relativeTime } from '../utils/dateUtils'
@@ -66,6 +76,7 @@ function fileName(path) {
               <span class="pres-name">{{ memberName(members, item.presenterId) }}</span>
               <span class="pres-date mono">{{ formatDateDisplay(item.presentedAt) }}</span>
             </div>
+            <button v-if="mode === 'live'" class="btn btn-outline btn-sm" :disabled="saving || !!saveError" @click="selectedTalk = item">Add slides</button>
             <p v-if="item.title" class="pres-title">{{ item.title }}</p>
             <div v-if="item.files && item.files.length" class="file-links">
               <a
@@ -88,5 +99,8 @@ function fileName(path) {
         <p v-else class="empty">No presentations recorded yet.</p>
       </div>
     </div>
+    <CompleteDialog v-if="selectedTalk" :show="true" :attach-date="selectedTalk.presentedAt"
+      :current-name="memberName(members, selectedTalk.presenterId)" :is-live="mode === 'live'"
+      :busy="saving" @confirm="saveSlides" @close="selectedTalk = null" />
   </section>
 </template>
