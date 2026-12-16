@@ -17,7 +17,7 @@ const note = ref('')
 const file = ref(null)
 const error = ref('')
 const uploading = ref(false)
-const consent = ref(false)
+const dragging = ref(false)
 const phase = ref('')
 const fileInput = ref(null)
 
@@ -25,7 +25,7 @@ watch(
   () => props.show,
   (visible) => {
     if (visible) {
-      consent.value = false
+      dragging.value = false
       title.value = ''
       note.value = ''
       file.value = null
@@ -37,14 +37,15 @@ watch(
 
 function clearFile() {
   error.value = ''
-  consent.value = false
+  dragging.value = false
   file.value = null
   if (fileInput.value) fileInput.value.value = ''
 }
 function onSelect(event) {
   const picked = event.target.files?.[0]
+  if (!picked) return
   error.value = ''
-  consent.value = false
+  dragging.value = false
   file.value = null
   if (!picked) return
   if (!/\.(pdf|pptx?|key)$/i.test(picked.name)) error.value = 'Select a PDF, PPT, PPTX or Keynote file.'
@@ -75,7 +76,7 @@ async function uploadSlides() {
 }
 
 async function submit() {
-  if (props.busy || uploading.value || !props.isLive || (file.value && !consent.value) || (!file.value && (props.attachDate || error.value))) return
+  if (props.busy || uploading.value || !props.isLive || (!file.value && (props.attachDate || error.value))) return
   error.value = ''
   let files = []
   if (file.value && props.isLive) {
@@ -125,13 +126,21 @@ function close() {
         </div>
 
         <div v-if="isLive" class="field-group">
-          <label class="field-label" for="talk-file">{{ attachDate ? 'Slides' : 'Slides (optional)' }}</label>
-          <p class="hint">PPT, PPTX, PDF or Keynote · Up to 25 MiB per file</p>
-          <input id="talk-file" ref="fileInput" type="file" :disabled="busy || uploading" accept=".pdf,.ppt,.pptx,.key" @change="onSelect" />
-          <div v-if="file" style="overflow-wrap:anywhere">
-            <strong>{{ file.name }}</strong> · {{ (file.size / 1048576).toFixed(2) }} MiB
-            <button class="btn btn-ghost btn-sm" type="button" :disabled="busy || uploading" @click="clearFile">Remove</button>
-            <label style="display:block;margin-top:8px"><input type="checkbox" v-model="consent" :disabled="busy || uploading" required /> I can share this file publicly on GitHub. Undo will not remove it.</label>
+          <div class="field-label">Slides <span v-if="!attachDate" class="hint">(optional)</span></div>
+          <label class="slide-drop" :class="{ dragging, chosen: file }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop="dragging = false">
+            <input ref="fileInput" type="file" :aria-label="file ? 'Replace slides' : 'Choose slides'" :disabled="busy || uploading" accept=".pdf,.ppt,.pptx,.key" @change="onSelect" />
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path v-if="file" d="M9 3H5v18h14V8l-5-5H9M14 3v5h5M8 14l3 3 5-6" />
+              <path v-else d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" />
+            </svg>
+            <span class="slide-info" aria-live="polite">
+              <strong>{{ file ? file.name : 'Drop slides here' }}</strong>
+              <small>{{ file ? (file.size / 1048576).toFixed(2) + ' MiB' : 'PPT, PPTX, PDF, Keynote · 25 MiB max' }}</small>
+            </span>
+            <span class="btn btn-primary btn-sm">{{ file ? 'Replace' : 'Choose file' }}</span>
+          </label>
+          <div class="slide-note"><span>Uploads are public on GitHub.</span>
+            <button v-if="file" type="button" :disabled="busy || uploading" @click="clearFile">Remove</button>
           </div>
         </div>
         <p v-if="error" class="dialog-error" role="alert">{{ error }}
@@ -139,7 +148,7 @@ function close() {
         </p>
         <div class="dialog-actions">
           <button class="btn btn-outline" type="button" :disabled="busy || uploading" @click="close">Cancel</button>
-          <button class="btn btn-primary" type="submit" :disabled="busy || uploading || !isLive || (file ? !consent : !!attachDate || !!error)">
+          <button class="btn btn-primary" type="submit" :disabled="busy || uploading || !isLive || (!file && (!!attachDate || !!error))">
             {{ uploading ? phase : busy ? 'Saving…' : attachDate ? 'Add slides' : 'Finish & advance' }}
           </button>
         </div>
@@ -147,3 +156,18 @@ function close() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.slide-drop { position:relative; display:flex; align-items:center; gap:12px; padding:20px 16px; border:2px dashed #79aaa4; border-radius:14px; background:#f1faf8; color:#12685e; transition:background .15s,border-color .15s }
+.slide-drop:hover,.slide-drop.dragging,.slide-drop:focus-within { background:#def5ef; border-color:#137669 }
+.slide-drop:focus-within { outline:3px solid #98d8cb; outline-offset:2px }
+.slide-drop.chosen { border-style:solid }
+.slide-drop input[type=file] { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; z-index:1 }
+.slide-drop input:disabled { cursor:wait }
+.slide-drop > :not(input) { pointer-events:none }
+.slide-info { flex:1; min-width:0; overflow-wrap:anywhere; font-size:15px; line-height:1.35 }
+.slide-info small { display:block; margin-top:4px; font-size:12px; color:#466763 }
+.slide-note { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:#586875 }
+.slide-note button { cursor:pointer; color:#a33329; font-weight:600; padding:4px }
+@media(max-width:520px){.slide-drop{flex-direction:column;text-align:center;gap:8px;padding:16px}.slide-info{max-width:100%}}
+</style>
