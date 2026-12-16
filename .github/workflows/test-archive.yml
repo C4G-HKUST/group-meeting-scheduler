@@ -1,0 +1,48 @@
+name: Test talk archive
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/composables/useRotationState.js', '.github/workflows/test-archive.yml']
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Save, edit and reload with an in-memory schedule
+        run: |
+          cat > src/composables/useGithubApi.js <<'MOCK'
+          let data = {members:[{id:'a',name:'A'},{id:'b',name:'B'}],rotation:['a','b'],state:{currentIndex:1,round:3,status:'active'},history:[],presentations:[]}
+          export function getSession(){return 'test'}
+          export function request(){throw Error('Unexpected request')}
+          export async function readSchedule(){return {data:structuredClone(data),sha:'mock'}}
+          export async function writeSchedule(d){data=structuredClone(d);return 'mock'}
+          MOCK
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {createServer} from 'vite'
+          const server=await createServer({configFile:false,server:{middlewareMode:true,watch:null},appType:'custom'})
+          try {
+            const {useRotationState}=await server.ssrLoadModule('/src/composables/useRotationState.js')
+            const r=useRotationState()
+            await r.load()
+            const talk={title:'',presenterId:'b',presentedAt:'2026-05-27',note:'',files:['slides/a.pdf']}
+            assert.equal(await r.saveTalk({...talk,presentedAt:'2026-02-30'}),false)
+            assert.equal(await r.saveTalk(talk),true)
+            await r.load()
+            const id=r.presentations.value[0].id
+            assert.equal(await r.saveTalk({id,title:'Updated',note:'Notes',presenterId:'a',presentedAt:'2026-06-03',files:['slides/b.pdf']}),true)
+            await r.load()
+            assert.equal(r.presentations.value.length,1)
+            assert.deepEqual(r.presentations.value[0],{id,title:'Updated',presenterId:'a',note:'Notes',presentedAt:'2026-06-03',files:['slides/a.pdf','slides/b.pdf']})
+            assert.equal(r.currentIndex.value,1)
+            assert.equal(r.round.value,3)
+          } finally { await server.close() }
+          JS
