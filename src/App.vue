@@ -52,10 +52,7 @@ function flash(message) {
 onMounted(async () => {
   restoreSession()
   await load()
-  if (isAuthenticated.value && !isLive.value) {
-    logout()
-    flash('The saved session is no longer valid. Showing preview mode.')
-  }
+
 })
 
 const confirmConfig = computed(() => {
@@ -131,7 +128,7 @@ async function onLogin(password, callback) {
   if (ok) {
     activeDialog.value = ''
     await enterLiveMode()
-    if (!isLive.value) return logout()
+    if (!isLive.value) return
     flash('Signed in. Now showing the latest repository state.')
   }
 }
@@ -203,11 +200,14 @@ async function onRetry() {
               <button class="btn btn-outline btn-sm" :disabled="saving" @click="onRetry">Retry sync</button>
             </span>
           </div>
-          <div v-if="loadError" class="notice" role="status">{{ loadError }}</div>
+          <div v-if="loadError" class="notice notice-error" role="alert">
+            <span>{{ loadError }}</span>
+            <button class="btn btn-outline btn-sm" @click="onReload">Retry connection</button>
+          </div>
           <div v-if="saving || saveStatus === 'saved'" class="notice" role="status">
             {{ saving ? 'Syncing to GitHub…' : 'Synced to GitHub' }}
           </div>
-          <div v-if="!isLive" class="notice notice-warn">
+          <div v-if="!isAuthenticated" class="notice notice-warn">
             <span>
               <strong>Read only.</strong> Sign in to edit the rotation.
             </span>
