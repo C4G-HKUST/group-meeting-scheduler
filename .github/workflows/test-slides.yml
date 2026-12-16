@@ -1,0 +1,60 @@
+name: Test slide removal
+on:
+  push:
+    paths: [worker.js, .github/workflows/test-slides.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Worker with an in-memory GitHub substitute
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {createHmac} from 'node:crypto'
+          import worker from './worker.js'
+          const file='slides/test.pptx', keep='slides/other.pdf'
+          const record={id:'demo',files:[file,keep]}
+          const data={state:{currentIndex:3,round:2},history:[record],presentations:[record]}
+          const exp=Date.now()+30000
+          const sig=createHmac('sha256','test').update('session:'+exp).digest('base64')
+          const headers={Origin:'https://c4g-hkust.github.io',Authorization:'Bearer '+exp+'.'+sig}
+          const env={GH_TOKEN:'mock',GROUP_PASSWORD:'mock',SESSION_KEY:'test',LOGIN_LIMIT:{}}
+          const call=(opts={})=>worker.fetch(new Request('https://test.invalid/save',{method:'POST',headers,body:JSON.stringify({action:'removeSlide',file,id:'demo',sha:'v1',...opts})}),env)
+          let published=0, conflict=false
+          globalThis.fetch=async(url,init)=>{
+            const path=new URL(url).pathname.split('/lab-meeting-scheduler/')[1]
+            const body=init.body && JSON.parse(init.body)
+            if(path==='contents/data/schedule.json')return Response.json({sha:'v1',content:btoa(JSON.stringify(data))})
+            if(path==='commits/main')return Response.json({sha:'head',commit:{tree:{sha:'root'}}})
+            if(path==='git/blobs')assert.deepEqual(JSON.parse(body.content).presentations[0].files,[keep])
+            else if(path==='git/trees')assert.deepEqual(body.tree.map(t=>[t.path,t.sha]),[['data/schedule.json','git/blobs'],[file,null]])
+            else if(path==='git/commits')assert.deepEqual(body.parents,['head'])
+            else if(path==='git/refs/heads/main'){
+              assert.equal(init.method,'PATCH')
+              assert.equal(body.force,false)
+              if(conflict)return new Response(null,{status:422})
+              published++
+            } else throw Error(path)
+            return Response.json({sha:path})
+          }
+          assert.equal((await call({file:'data/schedule.json'})).status,400)
+          assert.equal((await call({sha:'old'})).status,409)
+          assert.equal((await call({id:'missing'})).status,400)
+          conflict=true
+          assert.equal((await call()).status,409)
+          assert.equal(published,0)
+          conflict=false
+          const response=await call()
+          assert.equal(response.status,200)
+          const result=await response.json()
+          assert.equal(published,1)
+          assert.deepEqual(result.data.history[0].files,[keep])
+          assert.equal(result.data.state.currentIndex,3)
+          assert.equal(result.data.state.round,2)
+          JS
