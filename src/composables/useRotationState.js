@@ -154,6 +154,22 @@ async function removeSlide(id, file) {
   } finally { saving.value = false }
 }
 
+// Archive edits never advance the live queue, even for past dates.
+function saveTalk({ id, title, presenterId, presentedAt, note, files = [] }) {
+  const model = data.value
+  if (!model || saveError.value || !model.members.some(m => m.id === presenterId)) return false
+  if (id && !model.presentations.some(p => p.id === id)) return false
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(presentedAt) || formatDate(new Date(presentedAt+'T12:00:00')) !== presentedAt) return false
+  return mutate(d => {
+    const talk = id ? d.presentations.find(p => p.id === id) : { id: uid(), files: [] }
+    Object.assign(talk, {presenterId, presentedAt, title:title.trim(), note:note.trim(), files:[...new Set([...(talk.files || []), ...files])]})
+    if (!id) d.presentations.push(talk)
+    const event = d.history.find(h => h.id === talk.id && h.type === 'completed')
+    if (event) Object.assign(event,{memberId:presenterId,title:talk.title,note:talk.note,files:[...talk.files],presentedAt})
+    d.history.push({id:uid(), at:new Date().toISOString(), type:id?'talk_edit':'talk_add', talkId:talk.id, memberId:presenterId, title:talk.title, note:presentedAt, files:[]})
+  }, id ? 'Edit presentation' : 'Record presentation')
+}
+
 function attachSlides(id, paths) {
   if (!paths.length || !data.value?.presentations.some(p => p.id === id)) return false
   return mutate(d => {
@@ -173,6 +189,7 @@ function complete({ title = '', files = [], note = '' } = {}) {
     d.presentations.push({
         id,
         presenterId: memberId,
+        note: note.trim(),
         presentedAt: formatDate(new Date()),
         title: title.trim(),
         files,
@@ -338,6 +355,6 @@ export function useRotationState() {
     // lifecycle
     load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync,
     // actions
-    removeSlide, attachSlides, complete, skip, pause, resume, setCurrent, appendMember, undo,
+    saveTalk, removeSlide, attachSlides, complete, skip, pause, resume, setCurrent, appendMember, undo,
   }
 }
