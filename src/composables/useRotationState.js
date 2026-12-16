@@ -15,8 +15,7 @@ import { formatDate } from '../utils/dateUtils'
  * Single source of truth for the rotation.
  *
  * Two modes:
- *  - preview (default, read-only for the repo): changes live in localStorage so
- *    the whole flow can be tried without a password or a network round trip.
+ * - preview: read-only repository view.
  *  - live (after login): every action is written straight back to the repo via
  *    the GitHub API. No "remember to click Save" step, no stale pending edits.
  */
@@ -28,24 +27,14 @@ const sha = ref(null)
 const loading = ref(false)
 const loadError = ref('')
 const saving = ref(false)
-const saveStatus = ref('idle') // idle | saving | saved | failed | preview
+const saveStatus = ref('idle') // idle | saving | saved | failed
 const saveError = ref('')
 const mode = ref('preview') // preview | live
 const lastSnapshot = ref(null)
-const previewCopy = ref(null)
 const lastSyncedAt = ref(null)
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value))
-}
-
-function readLocal() {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
 }
 
 function writeLocal(value) {
@@ -60,58 +49,39 @@ function uid() {
   return `evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-/** Load from the repo when authenticated; otherwise preview from cache/remote/seed. */
-async function load(options = {}) {
-  const { preferLocal = true, fromRepo = false } = options
+/** Always read the shared schedule. A bundled fallback is read-only. */
+async function load() {
   loading.value = true
-  loadError.value = ''
+  loadError.value = saveError.value = ''
+  saveStatus.value = 'idle'
+  lastSyncedAt.value = null
+  mode.value = 'preview'
+  sha.value = null
+  let timer
   try {
-    if (getOctokit()) {
-      const { data: remote, sha: remoteSha } = await readSchedule()
-      data.value = normalizeSchedule(remote)
-      sha.value = remoteSha
-      mode.value = 'live'
-      lastSyncedAt.value = new Date().toISOString()
-    } else {
-      let raw = preferLocal ? readLocal() : null
-      // The bundled snapshot is the repository state at build time, so first paint
-      // is instant and works offline. A live read happens only when the user asks
-      // to reload from the repository.
-      if (!raw && fromRepo) {
-        try {
-          const remote = await Promise.race([
-            readSchedule(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
-          ])
-          raw = remote.data
-        } catch {
-          raw = null
-        }
-      }
-      // Never let a stale v1 file in the repo override the newer bundled v2 state.
-      if (!raw || (!raw.state && seed.state)) raw = seed
-      data.value = normalizeSchedule(raw)
-      sha.value = null
-      mode.value = 'preview'
-    }
-  } catch (e) {
+    const remote = await Promise.race([
+      readSchedule(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), 10000)
+      }),
+    ])
+    data.value = normalizeSchedule(remote.data)
+    sha.value = remote.sha
+    if (getOctokit() && remote.sha) mode.value = 'live'
+    lastSyncedAt.value = new Date().toISOString()
+  } catch {
     data.value = normalizeSchedule(seed)
-    sha.value = null
-    mode.value = 'preview'
-    loadError.value = 'Could not read the repository. Showing the bundled snapshot instead.'
+    loadError.value = 'GitHub unavailable. Showing a potentially outdated, read-only snapshot. Retry in Manage.'
   } finally {
+    clearTimeout(timer)
     loading.value = false
   }
 }
 
-/** Persist one action. Live mode retries SHA conflicts; preview mode stays local. */
+/** Persist one action. Live mode retries SHA conflicts; preview mode is read-only. */
 async function persist(message) {
   saveError.value = ''
-  if (mode.value !== 'live') {
-    writeLocal(data.value)
-    saveStatus.value = 'preview'
-    return true
-  }
+  if (mode.value !== 'live' || saving.value) return false
 
   saving.value = true
   saveStatus.value = 'saving'
@@ -145,11 +115,11 @@ async function persist(message) {
 
 /** Apply a mutation, snapshot for undo, then persist immediately. */
 async function mutate(fn, message) {
-  if (!data.value) return false
+  if (!data.value || mode.value !== 'live' || saving.value) return false
   lastSnapshot.value = clone(data.value)
   fn(data.value)
   data.value.state.updatedAt = new Date().toISOString()
-  data.value.state.updatedBy = mode.value === 'live' ? 'group-admin' : 'local-preview'
+  data.value.state.updatedBy = 'group-admin'
   return persist(message)
 }
 
@@ -288,7 +258,7 @@ function appendMember(name) {
 }
 
 function undo() {
-  if (!lastSnapshot.value) return Promise.resolve(false)
+  if (mode.value !== 'live' || saving.value || !lastSnapshot.value) return Promise.resolve(false)
   data.value = clone(lastSnapshot.value)
   lastSnapshot.value = null
   return persist('Undo last rotation action')
@@ -298,36 +268,14 @@ function retrySync() {
   return persist('Retry saving rotation state')
 }
 
-/** After login: keep local preview edits aside, then reload the real repo state. */
-async function enterLiveMode() {
-  previewCopy.value = data.value ? clone(data.value) : null
+async function reloadFromRepo() {
+  if (saving.value) return
   lastSnapshot.value = null
   await load()
 }
 
-function publishPreview() {
-  if (!previewCopy.value || mode.value !== 'live') return Promise.resolve(false)
-  lastSnapshot.value = data.value ? clone(data.value) : null
-  data.value = clone(previewCopy.value)
-  return persist('Publish local preview state to repository').then((ok) => {
-    if (ok) previewCopy.value = null
-    return ok
-  })
-}
-
-async function leaveLiveMode() {
-  lastSnapshot.value = null
-  previewCopy.value = null
-  await load({ preferLocal: false, fromRepo: true })
-}
-
-async function reloadFromRepo() {
-  if (mode.value === 'preview') {
-    try { localStorage.removeItem(LOCAL_KEY) } catch { /* ignore */ }
-  }
-  lastSnapshot.value = null
-  await load({ preferLocal: false, fromRepo: true })
-}
+const enterLiveMode = reloadFromRepo
+const leaveLiveMode = reloadFromRepo
 
 // ---- derived state -------------------------------------------------------
 
@@ -350,7 +298,6 @@ const queue = computed(() =>
 const activity = computed(() => [...history.value].reverse().slice(0, 8))
 const presentations = computed(() => [...(data.value?.presentations || [])].reverse())
 const canUndo = computed(() => Boolean(lastSnapshot.value))
-const hasPreviewChanges = computed(() => mode.value === 'live' && Boolean(previewCopy.value))
 
 export function useRotationState() {
   return {
@@ -360,9 +307,8 @@ export function useRotationState() {
     isPaused, canUndo,
     // runtime
     loading, loadError, saving, saveStatus, saveError, mode, lastSyncedAt,
-    hasPreviewChanges,
     // lifecycle
-    load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync, publishPreview,
+    load, enterLiveMode, leaveLiveMode, reloadFromRepo, retrySync,
     // actions
     complete, skip, pause, resume, setCurrent, appendMember, undo,
   }
