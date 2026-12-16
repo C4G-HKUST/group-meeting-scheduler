@@ -78,6 +78,39 @@ export default {
       if (path === '/read') return reply(200,{sha,data})
       const input = await req.json()
       if (input.sha !== sha) return reply(409)
+      if (input.action === 'removeSlide') {
+        const {id,file} = input
+        const talk = data.presentations.find(p => p.id === id)
+        if (typeof file !== 'string' || !/^slides\/[A-Za-z0-9_-]{1,150}\.(pptx?|pdf|key)$/i.test(file) || !talk?.files?.includes(file)) return reply(400)
+        if (data.presentations.some(p => p !== talk && p.files?.includes(file))) return reply(409)
+        const git = async (route,method='GET',body) => {
+          const res = await fetch(base.replace(/contents\/$/,'')+route, {
+            method,redirect:'manual',headers:{Authorization:'Bearer '+env.GH_TOKEN,'User-Agent':'C4G-Scheduler','Content-Type':'application/json','Cache-Control':'no-cache'},
+            body:body ? JSON.stringify(body) : undefined
+          })
+          if (!res.ok) throw res
+          return res.json()
+        }
+        try {
+          // Pin the parent and compare the file revision again before committing.
+          const head = await git('commits/main')
+          const pinned = await git('contents/'+schedule+'?ref='+head.sha)
+          if (pinned.sha !== sha) return reply(409)
+          for (const record of [talk,...data.history]) {
+            if (Array.isArray(record.files)) record.files = record.files.filter(f => f !== file)
+          }
+          data.state.updatedAt = new Date().toISOString()
+          data.state.updatedBy = 'group-admin'
+          const blob = await git('git/blobs','POST',{encoding:'utf-8',content:JSON.stringify(data,null,2)+'\n'})
+          const tree = await git('git/trees','POST',{base_tree:head.commit.tree.sha,tree:[
+            {path:schedule,mode:'100644',type:'blob',sha:blob.sha},
+            {path:file,mode:'100644',type:'blob',sha:null}
+          ]})
+          const commit = await git('git/commits','POST',{message:'Remove presentation attachment',tree:tree.sha,parents:[head.sha]})
+          await git('git/refs/heads/main','PATCH',{sha:commit.sha,force:false})
+          return reply(200,{sha:blob.sha,data})
+        } catch (e) { return e instanceof Response ? failure(e) : reply(502) }
+      }
       if (!valid(input.data) || JSON.stringify(data.settings)!==JSON.stringify(input.data.settings)) return reply(400)
       const text = JSON.stringify(input.data,null,2)+'\n'
       if (bytes(text).length>950000) return reply(413)
