@@ -1,8 +1,8 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import CompleteDialog from './CompleteDialog.vue'
 import { useRotationState } from '../composables/useRotationState'
-const { mode, saving, saveError, removeSlide, attachSlides } = useRotationState()
+const { saveTalk, history, mode, saving, saveError, removeSlide, attachSlides } = useRotationState()
 const pending = ref(null)
 const problem = ref('')
 function askDelete(item,file) {
@@ -27,15 +27,55 @@ async function saveSlides({ files }) {
 }
 import { getDownloadUrl } from '../composables/useGithubApi'
 import { memberName, activityLabel } from '../utils/rotation'
-import { formatDateDisplay, relativeTime } from '../utils/dateUtils'
+import { formatDate, formatDateDisplay, relativeTime } from '../utils/dateUtils'
 
-defineProps({
+const props = defineProps({
   activity: { type: Array, default: () => [] },
   presentations: { type: Array, default: () => [] },
   members: { type: Array, default: () => [] },
 })
 
+const today = formatDate()
+const thisMonth = today.slice(0,7)
+const month = ref(thisMonth)
+const all = ref(false)
+const query = ref('')
+const draft = ref(null)
+const focused = ref('')
+const ordered = computed(() => [...props.presentations].sort((a,b)=>b.presentedAt.localeCompare(a.presentedAt)))
+const visible = computed(()=>ordered.value.filter(p=>p.presentedAt.slice(0,7)===month.value))
+const months = computed(()=>[...new Set([thisMonth,month.value,...ordered.value.map(p=>p.presentedAt.slice(0,7))])].sort().reverse())
+const matches = computed(()=>ordered.value.filter(p=>[p.title || 'Untitled talk',memberName(props.members,p.presenterId),p.presentedAt].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
+function monthLabel(m) { return new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}) }
+function shiftMonth(n) {
+  const d = new Date(month.value+'-01T12:00:00')
+  d.setMonth(d.getMonth()+n)
+  if (d.getFullYear() >= 1900 && d.getFullYear() <= 9999) month.value = formatDate(d).slice(0,7)
+}
+function talkNote(p) {
+  const legacy = history.value.find(e=>e.id===p.id && e.type==='completed')?.note || ''
+  return p.note ?? (legacy.startsWith('Migrated from the v1 schedule') ? '' : legacy)
+}
+async function goToTalk(p) {
+  month.value = p.presentedAt.slice(0,7)
+  all.value = false
+  focused.value = p.id
+  await nextTick()
+  const row = document.getElementById('talk-'+p.id)
+  row?.focus({preventScroll:true})
+  row?.scrollIntoView({block:'center'})
+}
+function startTalk() {
+  draft.value = {presentedAt:month.value===thisMonth ? today : month.value+'-01',presenterId:''}
+}
+async function record(payload) {
+  draft.value = null
+  const saved = await saveTalk(payload)
+  const talk = props.presentations.find(p=>p.id===payload.id) || (!payload.id && props.presentations[0])
+  if (saved && talk) await goToTalk(talk)
+}
 const glyphs = {
+  talk_edit:'✎',talk_add:'+',
   completed: '✓', skipped: '↷', pause: '‖', resume: '▶',
   calibrate: '⌖', membership: '+', undo: '↶',
 }
@@ -70,7 +110,7 @@ function fileName(path) {
             <span class="feed-icon" :class="iconClass(event.type)" aria-hidden="true">{{ glyphs[event.type] || '•' }}</span>
             <div class="feed-main">
               <strong v-if="event.title" class="event-topic">{{ event.title }}</strong>
-              <p class="feed-title">{{ activityLabel(event.type) }}</p>
+              <p class="feed-title">{{ event.type==='talk_edit' ? 'Talk edited' : event.type==='talk_add' ? 'Talk added' : activityLabel(event.type) }}</p>
               <p class="feed-meta">
                 {{ memberName(members, event.memberId) }}
                 <template v-if="event.at"> · {{ relativeTime(event.at) }}</template>
@@ -82,18 +122,39 @@ function fileName(path) {
         <p v-else class="empty">No actions recorded yet.</p>
       </div>
 
-      <div class="card">
-        <div class="panel-head">
+      <div class="card archive">
+        <div class="archive-head">
           <h3>Presentations</h3>
-          <p>Recorded talks and downloadable slides</p>
+          <button v-if="mode==='live'" class="btn btn-primary btn-sm" :disabled="saving || !!saveError" @click="startTalk">+ Add talk</button>
         </div>
-        <ul v-if="presentations.length" class="pres-list">
-          <li v-for="item in presentations" :key="item.id">
+        <div class="switcher">
+          <button :aria-pressed="!all" @click="all=false">By month</button>
+          <button :aria-pressed="all" @click="all=true">All talks · {{ ordered.length }}</button>
+        </div>
+        <template v-if="all">
+          <input class="input" type="search" v-model="query" placeholder="Search title or presenter" aria-label="Search title or presenter" />
+          <button v-for="p in matches" :key="p.id" class="index-item" @click="goToTalk(p)">
+            <span><strong>{{ p.title || 'Untitled talk' }}</strong><small>{{ memberName(members,p.presenterId) }} · {{ formatDateDisplay(p.presentedAt) }}</small></span><span aria-hidden="true">›</span>
+          </button>
+          <p v-if="!matches.length" class="empty">No talks found.</p>
+        </template>
+        <template v-else>
+          <div class="month-nav">
+            <button aria-label="Previous month" @click="shiftMonth(-1)">‹</button>
+            <select v-model="month" aria-label="Presentation month" @change="focused=''">
+              <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
+            </select>
+            <button aria-label="Next month" @click="shiftMonth(1)">›</button>
+          </div>
+          <div class="month-caption"><span>{{ visible.length }} {{ visible.length===1 ? 'talk' : 'talks' }}</span><button v-if="month!==thisMonth" @click="month=thisMonth">This month</button></div>
+          <ul v-if="visible.length" class="pres-list">
+          <li v-for="item in visible" :key="item.id" :id="'talk-'+item.id" tabindex="-1" :class="{found:focused===item.id}">
             <h4 class="talk-topic">{{ item.title?.trim() || 'Untitled talk' }}</h4>
             <div class="talk-meta">
               <strong>{{ memberName(members, item.presenterId) }}</strong>
               <span>{{ formatDateDisplay(item.presentedAt) }}</span>
             </div>
+            <p v-if="talkNote(item)" class="talk-note">{{ talkNote(item) }}</p>
             <div v-for="file in item.files" :key="file" class="attachment-row">
               <a :href="getDownloadUrl(file)" target="_blank" rel="noopener noreferrer" :title="fileName(file)">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v4h16v-4"/></svg>
@@ -101,10 +162,12 @@ function fileName(path) {
               </a>
               <button v-if="mode === 'live'" class="remove-file" :disabled="saving || !!saveError" :aria-label="'Delete ' + fileName(file)" @click="askDelete(item,file)">Delete</button>
             </div>
+            <button v-if="mode==='live'" class="btn btn-outline btn-sm" style="margin:10px 8px 0 0" :disabled="saving || !!saveError" @click="draft={...item,note:talkNote(item)}">Edit talk</button>
             <button v-if="mode === 'live'" class="btn btn-outline btn-sm" style="margin-top:10px" :disabled="saving || !!saveError" @click="selectedTalk = item">Add slides</button>
           </li>
         </ul>
-        <p v-else class="empty">No presentations recorded yet.</p>
+        <p v-else class="empty">No talks recorded for {{ monthLabel(month) }}.</p>
+        </template>
       </div>
     </div>
     <Teleport to="body">
@@ -122,6 +185,7 @@ function fileName(path) {
         </div>
       </div>
     </Teleport>
+    <CompleteDialog v-if="draft" :show="true" :draft="draft" :members="members" :is-live="mode==='live'" :busy="saving" @confirm="record" @close="draft=null" />
     <CompleteDialog v-if="selectedTalk" :show="true" :attach-date="selectedTalk.presentedAt"
       :current-name="memberName(members, selectedTalk.presenterId)" :is-live="mode === 'live'"
       :busy="saving" @confirm="saveSlides" @close="selectedTalk = null" />
@@ -129,6 +193,25 @@ function fileName(path) {
 </template>
 
 <style scoped>
+.archive{order:-1;align-self:start}
+.archive-head,.month-nav,.month-caption,.index-item{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.archive-head h3{font-size:20px;font-weight:750;letter-spacing:-.02em}
+.archive button,.archive select{cursor:pointer}
+.switcher{display:flex;background:#edf3f2;padding:4px;border-radius:12px;margin:15px 0}
+.switcher button{flex:1;padding:8px 2px;font-size:14px;color:#495c5a;border-radius:9px;font-weight:600}
+.switcher button[aria-pressed=true]{background:white;color:#116557;box-shadow:0 1px 4px #17373520}
+.month-nav button{width:38px;height:38px;line-height:1;border-radius:10px;border:1px solid #d9e3e1;font-size:24px;color:#155f53}
+.month-nav select{background:transparent;font-size:17px;font-weight:700;max-width:65%;color:#113c38;text-align:center}
+.month-caption{font-size:13px;color:#5a6b70;margin:10px 0}
+.month-caption button{font-weight:650;color:#12685e}
+.index-item{text-align:left;width:100%;padding:13px 5px;border-bottom:1px solid #e1eae8;color:#113c38;overflow-wrap:anywhere}
+.index-item strong,.index-item small{display:block}
+.index-item small{color:#556b6b;margin-top:4px}
+.index-item>span:last-child{font-size:24px;color:#147360}
+.index-item:hover,.month-nav button:hover,.found:focus{background:#eef9f5}
+.found:focus{outline:2px solid #60a896;outline-offset:3px;border-radius:8px}
+.talk-note{font-size:14px;color:#475569;overflow-wrap:anywhere;margin:6px 0}
+
 .talk-topic,.event-topic{display:block;color:#113c38;font-weight:750;overflow-wrap:anywhere;line-height:1.26}
 .talk-topic{font-size:clamp(20px,2vw,25px);letter-spacing:-.025em;margin:0 0 7px}
 .event-topic{font-size:17px;margin-bottom:5px}
