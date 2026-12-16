@@ -10,9 +10,8 @@ const props = defineProps({
   saveStatus: { type: String, default: 'idle' },
   saveError: { type: String, default: '' },
   lastSyncedAt: { type: String, default: null },
-  hasPreviewChanges: { type: Boolean, default: false },
 })
-const emit = defineEmits(['add-member', 'reload', 'retry', 'publish-preview', 'login'])
+const emit = defineEmits(['add-member', 'reload', 'retry', 'login'])
 
 const newName = ref('')
 const isLive = computed(() => props.mode === 'live')
@@ -21,7 +20,6 @@ const statusText = computed(() => {
   if (props.saving) return 'Writing to GitHub…'
   if (props.saveStatus === 'failed') return 'Last write failed'
   if (props.saveStatus === 'saved') return 'All changes saved'
-  if (props.saveStatus === 'preview') return 'Saved in this browser'
   return isLive.value ? 'Connected to repository' : 'Read-only preview'
 })
 
@@ -52,7 +50,7 @@ function submit() {
           </li>
         </ol>
 
-        <form class="field" @submit.prevent="submit">
+        <form v-if="isLive" class="field" @submit.prevent="submit">
           <label class="sr-only" for="new-member">New member name</label>
           <input
             id="new-member"
@@ -73,7 +71,7 @@ function submit() {
         <p class="manage-title">Synchronisation</p>
         <dl class="kv">
           <dt>Mode</dt>
-          <dd>{{ isLive ? 'Live — writes to GitHub' : 'Preview — local only' }}</dd>
+          <dd>{{ isLive ? 'Live — writes to GitHub' : 'Read only' }}</dd>
           <dt>Status</dt>
           <dd>{{ statusText }}</dd>
           <dt>Last sync</dt>
@@ -83,13 +81,12 @@ function submit() {
         <div class="stack">
           <button v-if="!isAuthenticated" class="btn btn-primary btn-sm" @click="$emit('login')">Sign in to sync changes</button>
           <button v-if="saveStatus === 'failed'" class="btn btn-warn btn-sm" :disabled="saving" @click="$emit('retry')">Retry sync</button>
-          <button v-if="hasPreviewChanges" class="btn btn-outline btn-sm" :disabled="saving" @click="$emit('publish-preview')">Publish preview state to repo</button>
           <button class="btn btn-ghost btn-sm" :disabled="saving" @click="$emit('reload')">Reload from repository</button>
         </div>
 
         <p v-if="saveError" class="hint" style="color: var(--danger)">{{ saveError }}</p>
         <p v-else-if="!isAuthenticated" class="hint">
-          Anyone can try the full flow in preview mode. Sign in with the shared group password to write changes back to the repository.
+          Sign in with the shared group password to write changes back to the repository.
         </p>
         <p v-else class="hint">Each action is committed immediately — there is no separate Save step.</p>
       </div>
