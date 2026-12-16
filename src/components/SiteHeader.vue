@@ -27,9 +27,9 @@ const brandParts = computed(() => {
       </a>
 
       <div class="header-auth">
-        <span class="mode-chip" :title="isLive ? 'Changes are written to the repository' : 'Changes stay in this browser'">
+        <span class="mode-chip" :title="isLive ? 'Changes are written to the repository' : 'Sign in to edit'">
           <span :class="isLive ? 'live-dot' : 'preview-dot'" aria-hidden="true"></span>
-          <span class="label">{{ isLive ? 'Synced to repo' : 'Preview mode' }}</span>
+          <span class="label">{{ isLive ? 'Live mode' : 'Read only' }}</span>
           <span class="chip-sep" aria-hidden="true">·</span>
           <span>{{ isPaused ? 'Paused' : 'Running' }}</span>
         </span>
