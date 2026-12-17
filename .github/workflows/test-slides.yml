@@ -28,7 +28,7 @@ jobs:
           const call=(opts={})=>worker.fetch(new Request('https://test.invalid/save',{method:'POST',headers,body:JSON.stringify({action:'removeSlide',file,id:'demo',sha:'v1',...opts})}),env)
           let published=0, conflict=false
           globalThis.fetch=async(url,init)=>{
-            const path=new URL(url).pathname.split('/lab-meeting-scheduler/')[1]
+            const path=new URL(url).pathname.split('/group-meeting-scheduler/')[1]
             const body=init.body && JSON.parse(init.body)
             if(path==='contents/data/schedule.json')return Response.json({sha:'v1',content:btoa(JSON.stringify(data))})
             if(path==='commits/main')return Response.json({sha:'head',commit:{tree:{sha:'root'}}})
