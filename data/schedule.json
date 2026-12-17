@@ -121,7 +121,7 @@
     "round": 2,
     "pausedAt": null,
     "pauseReason": "",
-    "updatedAt": "2026-12-16T09:31:29.557Z",
+    "updatedAt": "2026-12-17T04:16:01.255Z",
     "updatedBy": "group-admin"
   },
   "history": [
@@ -177,6 +177,16 @@
       "files": [
         "slides/2026-12-16_tianlin-pan_470f2b89-fedc-4e91-994c-2d5d8aaa493e.pdf"
       ]
+    },
+    {
+      "id": "evt-1797480961255-yp0p3",
+      "at": "2026-12-17T04:16:01.255Z",
+      "type": "talk_add",
+      "talkId": "evt-1797480961255-jmyhl",
+      "memberId": "bo_yang",
+      "title": "Proxy Representation in Image Generation",
+      "note": "2026-12-09",
+      "files": []
     }
   ],
   "presentations": [
@@ -197,6 +207,16 @@
       "files": [
         "slides/2026-12-16_tianlin-pan_470f2b89-fedc-4e91-994c-2d5d8aaa493e.pdf"
       ]
+    },
+    {
+      "id": "evt-1797480961255-jmyhl",
+      "files": [
+        "slides/2026-12-09_bo-yang_1cc5a6fa-8ce7-476b-b948-b669993a3328.pptx"
+      ],
+      "presenterId": "bo_yang",
+      "presentedAt": "2026-12-09",
+      "title": "Proxy Representation in Image Generation",
+      "note": ""
     }
   ]
 }
