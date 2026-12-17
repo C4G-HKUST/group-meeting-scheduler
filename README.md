@@ -127,32 +127,12 @@ conflicts are retried automatically.
 
 ## Setup
 
-The app is configured for `C4G-HKUST/lab-meeting-scheduler` in
-`src/composables/useGithubApi.js`. For a fork, change `REPO_OWNER` / `REPO_NAME`.
+[Group Meeting Scheduler](https://c4g-hkust.github.io/group-meeting-scheduler/) is deployed from C4G-HKUST/group-meeting-scheduler.
 
-1. Create a GitHub **fine-grained PAT** with `Contents: read and write` on this repo only.
-2. Encrypt it with the shared group password:
-
-   ```bash
-   node scripts/encrypt-token.js
-   ```
-
-   This writes `data/token.enc` (the password decrypts the PAT in the browser with
-   AES-256-GCM + PBKDF2).
-3. Enable GitHub Pages with source **GitHub Actions**. Pushing to `main` runs
-   `.github/workflows/deploy.yml`, which builds and deploys `dist/`.
-4. Share the Pages URL and the shared password with group members.
-
-The PAT expires after at most one year. Re-run `scripts/encrypt-token.js` and commit the
-new `data/token.enc`.
-
-### Two names that must not be "modernised"
-
-- The GitHub repository slug is still `lab-meeting-scheduler`; the Pages URL and the
-  GitHub API path depend on it. Only the product wording changed to "group meeting".
-- The PBKDF2 salt in `src/composables/useCrypto.js` and `scripts/encrypt-token.js` is
-  still `lab-meeting-scheduler-salt-v1`. It is the KDF input for the existing
-  `data/token.enc`; changing it would lock everyone out until the token is re-encrypted.
+1. Configure the repository in src/composables/useGithubApi.js and worker.js.
+2. Deploy worker.js with GH_TOKEN (repository contents read/write), GROUP_PASSWORD and SESSION_KEY stored as Cloudflare secrets. Never commit credentials.
+3. Point the frontend at the Cloudflare gateway bound to the Worker.
+4. Enable GitHub Pages with GitHub Actions as the source. Pushes to main deploy the site.
 
 ## Development
 
@@ -170,7 +150,7 @@ holds the state machine and persistence. Both are independent of Vue and easy to
 
 ```
 Browser ←→ GitHub Pages (static SPA, no CDN assets)
-              ↕ GitHub REST API with the decrypted PAT (writes only)
+              ↕ Cloudflare gateway and Worker → GitHub REST API
          GitHub repo: data/schedule.json + slides/
 ```
 
