@@ -22,9 +22,26 @@ export async function request(path, body = {}) {
 }
 export async function readSchedule() {
   if (session) return request('/read')
-  const r = await fetch('https://raw.githubusercontent.com/C4G-HKUST/group-meeting-scheduler/main/data/schedule.json?t='+Date.now(),{cache:'no-store'})
-  if (!r.ok) throw new Error('Schedule unavailable')
-  return {data:await r.json(),sha:null}
+  // Prefer the same Contents API as the Worker. Raw CDN responses can lag behind main.
+  const path = 'data/schedule.json'
+  const url = 'https://api.github.com/repos/' + REPO_OWNER + '/' + REPO_NAME + '/contents/' + path
+  try {
+    const response = await fetch(url + '?ref=' + BRANCH + '&t=' + Date.now(), {
+      headers: { Accept: 'application/vnd.github.raw+json' },
+      cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000),
+    })
+    if (response.ok) {
+      const data = await response.json()
+      if (Array.isArray(data.rotation)) return { data, sha: null }
+    }
+  } catch {
+    // Public API unavailable or rate limited. Fall back to the public file.
+  }
+  const response = await fetch(getDownloadUrl(path) + '?t=' + Date.now(), {
+    cache: 'no-store', signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw new Error('Schedule unavailable')
+  return { data: await response.json(), sha: null, fromCDN: true }
 }
 export async function writeSchedule(data,sha) {
   if (!session || !sha) throw new Error('Reload before editing.')
