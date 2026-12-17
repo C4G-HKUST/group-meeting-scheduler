@@ -74,7 +74,9 @@ async function load() {
     ])
     if (id !== requestId) return
     if (client && !remote.sha) throw new Error('missing revision')
-    data.value = normalizeSchedule(remote.data)
+    // A delayed CDN response should not replace a newer deployed snapshot.
+    const stale = remote.fromCDN && Date.parse(remote.data?.state?.updatedAt) < Date.parse(seed.state?.updatedAt)
+    data.value = normalizeSchedule(stale ? seed : remote.data)
     sha.value = remote.sha
     if (getSession() && remote.sha) mode.value = 'live'
     lastSyncedAt.value = new Date().toISOString()
@@ -320,7 +322,21 @@ async function reloadFromRepo() {
 }
 
 const enterLiveMode = reloadFromRepo
-const leaveLiveMode = reloadFromRepo
+async function leaveLiveMode() {
+  // Signing out changes permissions, not the last confirmed schedule or selected month.
+  const confirmed = mode.value === 'live' && !saveError.value && !saving.value && sha.value
+  ++requestId
+  mode.value = 'preview'
+  sha.value = null
+  lastSnapshot.value = null
+  loading.value = false
+  if (!confirmed) {
+    data.value = null
+    await load()
+  } else {
+    saveStatus.value = 'idle'
+  }
+}
 
 // ---- derived state -------------------------------------------------------
 
