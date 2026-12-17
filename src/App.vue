@@ -266,7 +266,7 @@ async function onRetry() {
     <footer v-if="activeView === 'manage'" class="site-footer">
       <div class="container footer-inner">
         <span>Data lives in <code>data/schedule.json</code> · deployed with GitHub Pages.</span>
-        <a href="https://github.com/C4G-HKUST/lab-meeting-scheduler" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/C4G-HKUST/group-meeting-scheduler" target="_blank" rel="noopener noreferrer">Repository</a>
       </div>
     </footer>
 
