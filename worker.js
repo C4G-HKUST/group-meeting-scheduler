@@ -10,7 +10,7 @@ function allow(ip) {
   return ++attempts.get(ip).count <= 5
 }
 const origin = 'https://c4g-hkust.github.io'
-const base = 'https://api.github.com/repos/C4G-HKUST/lab-meeting-scheduler/contents/'
+const base = 'https://api.github.com/repos/C4G-HKUST/group-meeting-scheduler/contents/'
 const schedule = 'data/schedule.json'
 const bytes = s => new TextEncoder().encode(s)
 const decode = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)))
