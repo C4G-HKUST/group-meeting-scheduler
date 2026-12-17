@@ -1,5 +1,5 @@
 const REPO_OWNER = 'C4G-HKUST'
-const REPO_NAME = 'lab-meeting-scheduler'
+const REPO_NAME = 'group-meeting-scheduler'
 const BRANCH = 'main'
 const SLIDES_DIR = 'slides'
 const base = 'https://c4g-meeting-api.pages.dev'
@@ -22,7 +22,7 @@ export async function request(path, body = {}) {
 }
 export async function readSchedule() {
   if (session) return request('/read')
-  const r = await fetch('https://raw.githubusercontent.com/C4G-HKUST/lab-meeting-scheduler/main/data/schedule.json?t='+Date.now(),{cache:'no-store'})
+  const r = await fetch('https://raw.githubusercontent.com/C4G-HKUST/group-meeting-scheduler/main/data/schedule.json?t='+Date.now(),{cache:'no-store'})
   if (!r.ok) throw new Error('Schedule unavailable')
   return {data:await r.json(),sha:null}
 }
